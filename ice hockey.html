@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ice Hockey - Set Score Limit</title>
+    <style>
+        body { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #1a1a1a; color: white; font-family: sans-serif; }
+        canvas { background: #ffffff; border: 8px solid #333; border-radius: 15px; }
+        .ui-panel { margin-bottom: 15px; display: flex; gap: 20px; align-items: center; background: #333; padding: 10px 20px; border-radius: 10px; }
+        .scoreboard { font-size: 30px; font-weight: 800; }
+        .limit-setter { display: flex; align-items: center; gap: 10px; }
+        input[type="number"] { width: 50px; padding: 5px; border-radius: 5px; border: none; font-size: 16px; text-align: center; }
+        .p1 { color: #3498db; } .p2 { color: #e74c3c; }
+        .overlay { position: absolute; background: rgba(0,0,0,0.8); padding: 20px; border-radius: 15px; text-align: center; display: none; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; background: #27ae60; color: white; border: none; border-radius: 5px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="ui-panel">
+        <div class="scoreboard"><span class="p1" id="p1Score">0</span> : <span class="p2" id="p2Score">0</span></div>
+        <div class="limit-setter">
+            <span>Score Limit:</span>
+            <input type="number" id="scoreLimit" value="5" min="1" max="99">
+        </div>
+    </div>
+
+    <canvas id="hockeyCanvas" width="900" height="500"></canvas>
+
+    <div id="gameOver" class="overlay">
+        <h1 id="winnerText">PLAYER 1 WINS!</h1>
+        <button onclick="resetGame()">Play Again</button>
+    </div>
+
+<script>
+    const canvas = document.getElementById('hockeyCanvas');
+    const ctx = canvas.getContext('2d');
+    const limitInput = document.getElementById('scoreLimit');
+    const gameOverScreen = document.getElementById('gameOver');
+    const winnerText = document.getElementById('winnerText');
+
+    let p1Score = 0, p2Score = 0, isGameOver = false;
+    const keys = {};
+
+    const PUCK_FRICTION = 0.993;
+    const HIT_STRENGTH = 12;
+
+    const puck = { x: 450, y: 250, radius: 12, dx: 0, dy: 0 };
+    const p1 = { x: 150, y: 250, radius: 30, color: '#3498db', speed: 7 };
+    const p2 = { x: 750, y: 250, radius: 30, color: '#e74c3c', speed: 7 };
+
+    window.addEventListener('keydown', e => keys[e.code] = true);
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    function resetPuck() {
+        puck.x = canvas.width / 2;
+        puck.y = canvas.height / 2;
+        puck.dx = 0;
+        puck.dy = 0;
+    }
+
+    function resetGame() {
+        p1Score = 0; p2Score = 0;
+        document.getElementById('p1Score').innerText = "0";
+        document.getElementById('p2Score').innerText = "0";
+        isGameOver = false;
+        gameOverScreen.style.display = "none";
+        resetPuck();
+        draw();
+    }
+
+    function checkWin() {
+        let limit = parseInt(limitInput.value) || 5;
+        if (p1Score >= limit) endGame("BLUE PLAYER WINS!");
+        if (p2Score >= limit) endGame("RED PLAYER WINS!");
+    }
+
+    function endGame(msg) {
+        isGameOver = true;
+        winnerText.innerText = msg;
+        gameOverScreen.style.display = "block";
+    }
+
+    function handleCollision(player, ball) {
+        let dx = ball.x - player.x;
+        let dy = ball.y - player.y;
+        let distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance < player.radius + ball.radius) {
+            let angle = Math.atan2(dy, dx);
+            ball.dx = Math.cos(angle) * HIT_STRENGTH;
+            ball.dy = Math.sin(angle) * HIT_STRENGTH;
+            ball.x = player.x + Math.cos(angle) * (player.radius + ball.radius);
+            ball.y = player.y + Math.sin(angle) * (player.radius + ball.radius);
+        }
+    }
+
+    function update() {
+        if (isGameOver) return;
+
+        if (keys['KeyW'] && p1.y > p1.radius) p1.y -= p1.speed;
+        if (keys['KeyS'] && p1.y < canvas.height - p1.radius) p1.y += p1.speed;
+        if (keys['KeyA'] && p1.x > p1.radius) p1.x -= p1.speed;
+        if (keys['KeyD'] && p1.x < canvas.width/2 - p1.radius) p1.x += p1.speed;
+
+        if (keys['ArrowUp'] && p2.y > p2.radius) p2.y -= p2.speed;
+        if (keys['ArrowDown'] && p2.y < canvas.height - p2.radius) p2.y += p2.speed;
+        if (keys['ArrowLeft'] && p2.x > canvas.width/2 + p2.radius) p2.x -= p2.speed;
+        if (keys['ArrowRight'] && p2.x < canvas.width - p2.radius) p2.x += p2.speed;
+
+        puck.x += puck.dx; puck.y += puck.dy;
+        puck.dx *= PUCK_FRICTION; puck.dy *= PUCK_FRICTION;
+
+        if (puck.y - puck.radius < 0 || puck.y + puck.radius > canvas.height) puck.dy *= -1;
+
+        if (puck.x - puck.radius < 0) {
+            if (puck.y > 170 && puck.y < 330) {
+                p2Score++; document.getElementById('p2Score').innerText = p2Score;
+                checkWin(); resetPuck();
+            } else { puck.dx *= -1; puck.x = puck.radius; }
+        }
+        if (puck.x + puck.radius > canvas.width) {
+            if (puck.y > 170 && puck.y < 330) {
+                p1Score++; document.getElementById('p1Score').innerText = p1Score;
+                checkWin(); resetPuck();
+            } else { puck.dx *= -1; puck.x = canvas.width - puck.radius; }
+        }
+
+        handleCollision(p1, puck);
+        handleCollision(p2, puck);
+    }
+
+    function draw() {
+        if (isGameOver) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Field Markings
+        ctx.strokeStyle = "#e74c3c"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(450, 250, 70, 0, Math.PI*2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(450, 0); ctx.lineTo(450, 500); ctx.stroke();
+
+        // Goals
+        ctx.fillStyle = "#222";
+        ctx.fillRect(0, 170, 10, 160);
+        ctx.fillRect(890, 170, 10, 160);
+
+        // Players & Puck
+        [p1, p2].forEach(p => {
+            ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2); ctx.fill();
+        });
+        ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(puck.x, puck.y, puck.radius, 0, Math.PI*2); ctx.fill();
+
+        update();
+        requestAnimationFrame(draw);
+    }
+
+    draw();
+</script>
+</body>
+</html>
